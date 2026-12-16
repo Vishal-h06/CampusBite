@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "AMC Engineering College student canteen profile, photo, theme preference, selected outlet, and saved favourite dish IDs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional student college email address."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional student contact phone number."
+        },
+        "profilePhotoUri": {
+          "type": "string",
+          "description": "Optional saved local photo path or photo URL."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["LIGHT", "DARK", "SYSTEM"],
+          "description": "Saved appearance preference."
+        },
+        "campusName": {
+          "type": "string",
+          "description": "Selected AMC Engineering College canteen outlet name."
+        },
+        "rollNumber": {
+          "type": "string",
+          "description": "Optional AMC Engineering College USN / student ID."
+        },
+        "hostel": {
+          "type": "string",
+          "description": "Optional student department or hostel block."
+        },
+        "favouriteDishIds": {
+          "type": "array",
+          "description": "Bounded list of up to 50 saved dish IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp() on every mutation."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "campusName",
+        "favouriteDishIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CanteenOrder": {
+      "title": "CanteenOrder",
+      "description": "AMC Engineering College canteen self-pickup food order with payment verification and live token status tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student who placed the order."
+        },
+        "orderCode": {
+          "type": "string",
+          "description": "Human-readable order identifier such as ORD-AMC-1234."
+        },
+        "tokenNumber": {
+          "type": "string",
+          "description": "Pickup token identifier such as #AMC-408."
+        },
+        "campusName": {
+          "type": "string",
+          "description": "AMC Engineering College canteen outlet where the order was placed."
+        },
+        "counterName": {
+          "type": "string",
+          "description": "Pickup counter name (e.g., Counter 2)."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "RECEIVED",
+            "ACCEPTED",
+            "PREPARING",
+            "READY",
+            "COMPLETED",
+            "CANCELLED"
+          ],
+          "description": "Current live preparation stage of the order."
+        },
+        "pickupSlot": {
+          "type": "string",
+          "description": "Selected self-pickup time slot."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "description": "Estimated minutes remaining until pickup."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["UPI", "CASH", "ONLINE"],
+          "description": "Chosen campus payment method."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["PENDING", "VERIFYING", "PAID", "FAILED", "CANCELLED"],
+          "description": "Current payment verification status."
+        },
+        "paymentReference": {
+          "type": "string",
+          "description": "UPI UTR or test payment transaction reference."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "AMC Engineering College canteen merchant UPI ID."
+        },
+        "couponCode": {
+          "type": "string",
+          "description": "Optional applied promo coupon code."
+        },
+        "cookingInstructions": {
+          "type": "string",
+          "description": "Optional cooking instructions for canteen chef."
+        },
+        "itemSubtotal": {
+          "type": "integer",
+          "description": "Sum of item prices before coupon discount in INR."
+        },
+        "couponDiscount": {
+          "type": "integer",
+          "description": "Discount saved from applied coupon in INR."
+        },
+        "totalPaid": {
+          "type": "integer",
+          "description": "Final payable total in INR."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of 1 to 30 ordered dish line-item maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at order creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp() on stage transitions."
+        }
+      },
+      "required": [
+        "userId",
+        "tokenNumber",
+        "campusName",
+        "counterName",
+        "status",
+        "pickupSlot",
+        "estimatedMinutes",
+        "paymentMethod",
+        "itemSubtotal",
+        "couponDiscount",
+        "totalPaid",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/StudentProfile"
+      },
+      "description": "Per-student canteen profile, photo, theme, campus selection, and saved favourite dishes."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/CanteenOrder"
+      },
+      "description": "Per-student canteen orders with payment verification, live pickup token, and preparation stage tracking."
+    }
+  }
+}

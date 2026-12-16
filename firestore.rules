@@ -1,0 +1,180 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidThemeMode(mode) {
+      return mode in ['LIGHT', 'DARK', 'SYSTEM'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+             (!('profilePhotoUri' in data) || (data.profilePhotoUri is string && data.profilePhotoUri.size() <= 500)) &&
+             (!('themeMode' in data) || (data.themeMode is string && isValidThemeMode(data.themeMode))) &&
+             data.campusName is string && data.campusName.size() >= 1 && data.campusName.size() <= 100 &&
+             (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 30)) &&
+             (!('hostel' in data) || (data.hostel is string && data.hostel.size() <= 60)) &&
+             data.favouriteDishIds is list &&
+             data.favouriteDishIds.size() <= 50 &&
+             (data.favouriteDishIds.size() == 0 || data.favouriteDishIds[0] is string);
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['RECEIVED', 'ACCEPTED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED'];
+    }
+
+    function isValidPaymentMethod(method) {
+      return method in ['UPI', 'CASH', 'ONLINE'];
+    }
+
+    function isValidPaymentStatus(pStatus) {
+      return pStatus in ['PENDING', 'VERIFYING', 'PAID', 'FAILED', 'CANCELLED'];
+    }
+
+    function isValidStageTransition(prev, next) {
+      return (prev == 'RECEIVED' && next == 'ACCEPTED') ||
+             (prev == 'ACCEPTED' && next == 'PREPARING') ||
+             (prev == 'PREPARING' && next == 'READY') ||
+             (prev == 'READY' && next == 'COMPLETED');
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             (!('orderCode' in data) || (data.orderCode is string && data.orderCode.size() <= 30)) &&
+             data.tokenNumber is string && data.tokenNumber.size() >= 3 && data.tokenNumber.size() <= 20 &&
+             data.campusName is string && data.campusName.size() >= 1 && data.campusName.size() <= 100 &&
+             data.counterName is string && data.counterName.size() >= 1 && data.counterName.size() <= 60 &&
+             data.status is string && isValidOrderStatus(data.status) &&
+             data.pickupSlot is string && data.pickupSlot.size() >= 1 && data.pickupSlot.size() <= 40 &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 180 &&
+             data.paymentMethod is string && isValidPaymentMethod(data.paymentMethod) &&
+             (!('paymentStatus' in data) || (data.paymentStatus is string && isValidPaymentStatus(data.paymentStatus))) &&
+             (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80)) &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
+             (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 30)) &&
+             (!('cookingInstructions' in data) || (data.cookingInstructions is string && data.cookingInstructions.size() <= 240)) &&
+             data.itemSubtotal is int && data.itemSubtotal >= 0 && data.itemSubtotal <= 50000 &&
+             data.couponDiscount is int && data.couponDiscount >= 0 && data.couponDiscount <= data.itemSubtotal &&
+             data.totalPaid is int && data.totalPaid >= 0 && data.totalPaid <= 50000 &&
+             data.totalPaid == data.itemSubtotal - data.couponDiscount &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+             data.items[0] is map;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'campusName', 'favouriteDishIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'phoneNumber',
+                         'profilePhotoUri', 'themeMode', 'campusName',
+                         'rollNumber', 'hostel', 'favouriteDishIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['favouriteDishIds', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['campusName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['profilePhotoUri', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['themeMode', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'campusName', 'rollNumber', 'hostel', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'campusName', 'rollNumber', 'hostel', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /orders/{orderId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(orderId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(orderId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'tokenNumber', 'campusName', 'counterName', 'status',
+                           'pickupSlot', 'estimatedMinutes', 'paymentMethod',
+                           'itemSubtotal', 'couponDiscount', 'totalPaid', 'items',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderCode', 'tokenNumber', 'campusName', 'counterName', 'status',
+                           'pickupSlot', 'estimatedMinutes', 'paymentMethod',
+                           'paymentStatus', 'paymentReference', 'upiId',
+                           'couponCode', 'cookingInstructions',
+                           'itemSubtotal', 'couponDiscount', 'totalPaid', 'items',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().status == 'RECEIVED' &&
+                         isValidOrder(incoming()) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(orderId) &&
+                         request.auth.uid == userId &&
+                         isValidOrder(incoming()) &&
+                         !(existing().status in ['COMPLETED', 'CANCELLED']) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           (
+                             isValidStageTransition(existing().status, incoming().status) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'estimatedMinutes', 'updatedAt'])
+                           ) ||
+                           (
+                             existing().status in ['RECEIVED', 'ACCEPTED'] &&
+                             incoming().status == 'CANCELLED' &&
+                             incoming().estimatedMinutes == 0 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'estimatedMinutes', 'updatedAt'])
+                           ) ||
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paymentReference', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CampusBite",
+  "description": "Smart college canteen ordering system with menu browsing, cart checkout, campus coupons, favourites, and live pickup token tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
